@@ -194,6 +194,33 @@ walking up to a placed STORAGE BOX showed an empty container.
 - The "no folder bridge" status line now says GAME FILES is Android-only when
   running on iOS instead of pointing at the Android app from iOS.
 
+### `.github/workflows/build-ios-unsigned.yml` — Release publishing
+
+- `permissions: contents: write` (was `read`). Creating/updating the release and
+  pushing `source.json` both need it. The build steps themselves are unchanged.
+- The `.ipa` goes to **one rolling pre-release**, tag `latest`: created on the
+  first run, then updated in place (same tag, same asset name,
+  `gh release upload --clobber`). The download URL therefore never changes and
+  the Releases page keeps a single entry however many builds run.
+  `https://github.com/jerbearxd93-cmyk/Pokewilds-Godot-iOS/releases/download/latest/Pokewilds-ios-unsigned.ipa`
+- A **`v*` tag push** is the only thing that adds another release: the workflow
+  now also triggers on `v*` tags and snapshots that `.ipa` onto the tag as a
+  permanent release. Workflow runs, dispatches and pushes to `ios-port` never
+  create one.
+- `source.json` (repository root, and a copy on the release) is regenerated on
+  every build for Feather/AltStore: bundle id, short version and minimum iOS are
+  read from `project/export_presets.cfg`, `size` from the `.ipa`,
+  `buildVersion` is the Actions run number, and `downloadURL` is the rolling URL
+  above. It is validated with `jq -e` before anything is published.
+  `https://raw.githubusercontent.com/jerbearxd93-cmyk/Pokewilds-Godot-iOS/ios-port/source.json`
+- The regenerated `source.json` is committed back to `ios-port` by the workflow:
+  one bot commit per build, marked `[skip ci]`. A push made with `GITHUB_TOKEN`
+  does not start another run. If the push is refused (protected branch) the step
+  warns instead of failing, since the release asset carries the same file.
+- The download URL is fetched once at the end of the publish step. A non-200/206
+  answer only warns, so a CDN hiccup cannot fail a build that produced a good
+  `.ipa`.
+
 ### `BUILD.txt`, `.gitignore`
 
 - New IOS section in `BUILD.txt` (requirements, preset, what is exported,
@@ -285,6 +312,12 @@ Then check, in this order:
 - **Multiplayer on LAN**: host on iPhone, join by JOIN CODE from Android/PC (and
   the reverse). Expect the Local Network permission prompt on first use; decline
   it once to confirm the game reports no lobby instead of hanging.
+- **Release and source.json**: after a workflow run, Releases still holds one
+  entry (`latest`, marked *Pre-release*) and that one URL serves the newest
+  `.ipa`. The run also commits `source.json` on `ios-port`; open
+  `https://raw.githubusercontent.com/jerbearxd93-cmyk/Pokewilds-Godot-iOS/ios-port/source.json`
+  in Safari and add that URL to Feather/AltStore — Pokewilds should appear with
+  the build number of that run.
 - **Android regression**: build the Android preset as before. Confirm the touch
   pad, safe area, GAME FILES (still visible, still opens and syncs), back
   button → quit prompt, modding, and touch edit mode (still saved by Back).
