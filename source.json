@@ -1,0 +1,36 @@
+{
+  "name": "Pokewilds (unsigned iOS)",
+  "identifier": "com.pokewilds.godot.ios.unsigned",
+  "subtitle": "Automated unsigned iOS build",
+  "description": "Unsigned community iOS build of Pokewilds, published by GitHub Actions from the ios-port branch. It has to be re-signed by a sideload tool before it installs. Original project, licenses and credits are in the repository.",
+  "iconURL": "https://raw.githubusercontent.com/jerbearxd93-cmyk/Pokewilds-iOS/ios-port/project/assets/icon.png",
+  "tintColor": "#2E6B3F",
+  "apps": [
+    {
+      "name": "Pokewilds",
+      "bundleIdentifier": "com.pokewilds.godot",
+      "developerName": "Pokewilds iOS port (community build)",
+      "subtitle": "Automated unsigned iOS build",
+      "localizedDescription": "Unsigned community iOS build of Pokewilds, published by GitHub Actions from the ios-port branch. It has to be re-signed by a sideload tool before it installs. Original project, licenses and credits are in the repository.",
+      "iconURL": "https://raw.githubusercontent.com/jerbearxd93-cmyk/Pokewilds-iOS/ios-port/project/assets/icon.png",
+      "tintColor": "#2E6B3F",
+      "version": "0.9.3",
+      "buildVersion": "14",
+      "versionDate": "2026-11-29T18:29:43Z",
+      "versionDescription": "Build #14 from 8d5167f",
+      "size": 252146783,
+      "downloadURL": "https://github.com/jerbearxd93-cmyk/Pokewilds-iOS/releases/download/latest/Pokewilds-ios-unsigned.ipa",
+      "minOSVersion": "13.0",
+      "versions": [
+        {
+          "version": "0.9.3",
+          "buildVersion": "14",
+          "date": "2026-11-29T18:29:43Z",
+          "size": 252146783,
+          "downloadURL": "https://github.com/jerbearxd93-cmyk/Pokewilds-iOS/releases/download/latest/Pokewilds-ios-unsigned.ipa",
+          "minOSVersion": "13.0"
+        }
+      ]
+    }
+  ]
+}
