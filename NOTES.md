@@ -202,7 +202,13 @@ walking up to a placed STORAGE BOX showed an empty container.
   first run, then updated in place (same tag, same asset name,
   `gh release upload --clobber`). The download URL therefore never changes and
   the Releases page keeps a single entry however many builds run.
-  `https://github.com/jerbearxd93-cmyk/Pokewilds-Godot-iOS/releases/download/latest/Pokewilds-ios-unsigned.ipa`
+  `https://github.com/jerbearxd93-cmyk/Pokewilds-iOS/releases/download/latest/Pokewilds-ios-unsigned.ipa`
+- The repository's canonical name is `jerbearxd93-cmyk/Pokewilds-iOS`; the older
+  `Pokewilds-Godot-iOS` URL still redirects to it. Every URL in the workflow
+  comes from `GITHUB_REPOSITORY`, so the generated `source.json` and the release
+  notes always carry the canonical name, whatever name the remote uses.
+- First run (build #14, 6 m 31 s, passed) created the `latest` pre-release with
+  the `.ipa` plus a copy of `source.json`, and committed `source.json` itself.
 - A **`v*` tag push** is the only thing that adds another release: the workflow
   now also triggers on `v*` tags and snapshots that `.ipa` onto the tag as a
   permanent release. Workflow runs, dispatches and pushes to `ios-port` never
@@ -212,7 +218,7 @@ walking up to a placed STORAGE BOX showed an empty container.
   read from `project/export_presets.cfg`, `size` from the `.ipa`,
   `buildVersion` is the Actions run number, and `downloadURL` is the rolling URL
   above. It is validated with `jq -e` before anything is published.
-  `https://raw.githubusercontent.com/jerbearxd93-cmyk/Pokewilds-Godot-iOS/ios-port/source.json`
+  `https://raw.githubusercontent.com/jerbearxd93-cmyk/Pokewilds-iOS/ios-port/source.json`
 - The regenerated `source.json` is committed back to `ios-port` by the workflow:
   one bot commit per build, marked `[skip ci]`. A push made with `GITHUB_TOKEN`
   does not start another run. If the push is refused (protected branch) the step
@@ -315,7 +321,7 @@ Then check, in this order:
 - **Release and source.json**: after a workflow run, Releases still holds one
   entry (`latest`, marked *Pre-release*) and that one URL serves the newest
   `.ipa`. The run also commits `source.json` on `ios-port`; open
-  `https://raw.githubusercontent.com/jerbearxd93-cmyk/Pokewilds-Godot-iOS/ios-port/source.json`
+  `https://raw.githubusercontent.com/jerbearxd93-cmyk/Pokewilds-iOS/ios-port/source.json`
   in Safari and add that URL to Feather/AltStore — Pokewilds should appear with
   the build number of that run.
 - **Android regression**: build the Android preset as before. Confirm the touch
