@@ -15,18 +15,18 @@
       "iconURL": "https://raw.githubusercontent.com/jerbearxd93-cmyk/Pokewilds-iOS/ios-port/project/assets/icon.png",
       "tintColor": "#2E6B3F",
       "version": "0.9.3",
-      "buildVersion": "14",
-      "versionDate": "2026-11-29T18:29:43Z",
-      "versionDescription": "Build #14 from 8d5167f",
-      "size": 252146783,
+      "buildVersion": "15",
+      "versionDate": "2026-11-29T18:48:08Z",
+      "versionDescription": "Build #15 from 2722e91",
+      "size": 252146784,
       "downloadURL": "https://github.com/jerbearxd93-cmyk/Pokewilds-iOS/releases/download/latest/Pokewilds-ios-unsigned.ipa",
       "minOSVersion": "13.0",
       "versions": [
         {
           "version": "0.9.3",
-          "buildVersion": "14",
-          "date": "2026-11-29T18:29:43Z",
-          "size": 252146783,
+          "buildVersion": "15",
+          "date": "2026-11-29T18:48:08Z",
+          "size": 252146784,
           "downloadURL": "https://github.com/jerbearxd93-cmyk/Pokewilds-iOS/releases/download/latest/Pokewilds-ios-unsigned.ipa",
           "minOSVersion": "13.0"
         }
