@@ -3,15 +3,27 @@ name: Build unsigned iOS IPA
 # Compiles the iOS preset on a macOS runner and uploads an unsigned .ipa that
 # can be re-signed and sideloaded from the phone (AltStore, Sideloadly, Xcode
 # alternatives). Nothing here is signed and no Apple account is used.
+#
+# The .ipa is also published to a single rolling pre-release (tag "latest")
+# and source.json is regenerated for Feather / AltStore. Nothing new appears
+# on the Releases page per commit: the same release and the same download URL
+# are reused on every build. Only a v* tag push adds a permanent release.
 
 on:
   workflow_dispatch:
   push:
     branches:
       - ios-port
+    tags:
+      # A v* tag is the only thing that adds a new entry to Releases: the .ipa
+      # is snapshotted onto that tag next to the rolling pre-release.
+      - "v*"
 
 permissions:
-  contents: read
+  # write, not read: the workflow creates/updates the rolling pre-release
+  # (release + asset upload) and commits the regenerated source.json back to
+  # the branch. Both need contents: write on the repository's GITHUB_TOKEN.
+  contents: write
 
 env:
   GODOT_RELEASE: "4.7.2-stable"
@@ -21,6 +33,11 @@ env:
   GODOT_TEMPLATES_DIR: "4.7.2.stable"
   # Must match the "name" of the iOS preset in project/export_presets.cfg.
   EXPORT_PRESET: "iOS"
+  # One rolling pre-release, reused by every build: the .ipa asset is replaced
+  # in place, so the download URL never changes and Releases keeps one entry.
+  ROLLING_TAG: "latest"
+  IPA_FILE: "Pokewilds-ios-unsigned.ipa"
+  SOURCE_JSON: "source.json"
 
 jobs:
   build:
@@ -151,3 +168,232 @@ jobs:
           path: project/build/Pokewilds-ios-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
+
+
+      # ---------------------------------------------------------------------
+      # Publishing.
+      # Everything below reuses one release (ROLLING_TAG) with one asset name,
+      # so the .ipa URL stays identical for every build and Releases never
+      # grows a second entry. A v* tag push is the only thing that snapshots
+      # the .ipa onto a permanent release of its own.
+      # ---------------------------------------------------------------------
+
+      - name: Resolve the branch that carries source.json
+        id: ref
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            BRANCH="${{ github.event.repository.default_branch }}"
+          else
+            BRANCH="${GITHUB_REF_NAME}"
+          fi
+          if [ -z "$BRANCH" ]; then
+            BRANCH="ios-port"
+          fi
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          echo "source.json will be recorded on branch: $BRANCH"
+
+      - name: Write source.json for Feather and AltStore
+        env:
+          BRANCH: ${{ steps.ref.outputs.branch }}
+        run: |
+          set -euo pipefail
+          PRESET="project/export_presets.cfg"
+          BUNDLE_ID="$(grep -m1 '^application/bundle_identifier=' "$PRESET" | cut -d'"' -f2)"
+          SHORT_VERSION="$(grep -m1 '^application/short_version=' "$PRESET" | cut -d'"' -f2)"
+          MIN_IOS="$(grep -m1 '^application/min_ios_version=' "$PRESET" | cut -d'"' -f2)"
+          test -n "$BUNDLE_ID"
+          test -n "$SHORT_VERSION"
+          test -n "$MIN_IOS"
+
+          IPA="project/build/${IPA_FILE}"
+          test -f "$IPA"
+          SIZE="$(stat -f%z "$IPA")"
+          test -n "$SIZE"
+
+          # Fixed release tag + fixed asset name = one direct, permanent URL.
+          DOWNLOAD_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${ROLLING_TAG}/${IPA_FILE}"
+          ICON_URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${BRANCH}/project/assets/icon.png"
+          NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          DESCRIPTION="Unsigned community iOS build of Pokewilds, published by GitHub Actions from the ios-port branch. It has to be re-signed by a sideload tool before it installs. Original project, licenses and credits are in the repository."
+
+          jq -n \
+            --arg name "Pokewilds (unsigned iOS)" \
+            --arg identifier "com.pokewilds.godot.ios.unsigned" \
+            --arg subtitle "Automated unsigned iOS build" \
+            --arg description "$DESCRIPTION" \
+            --arg iconURL "$ICON_URL" \
+            --arg tintColor "#2E6B3F" \
+            --arg appName "Pokewilds" \
+            --arg bundleId "$BUNDLE_ID" \
+            --arg developer "Pokewilds iOS port (community build)" \
+            --arg version "$SHORT_VERSION" \
+            --arg buildVersion "${GITHUB_RUN_NUMBER}" \
+            --arg versionDate "$NOW" \
+            --arg versionDescription "Build #${GITHUB_RUN_NUMBER} from ${GITHUB_SHA:0:7}" \
+            --arg downloadURL "$DOWNLOAD_URL" \
+            --arg minOSVersion "$MIN_IOS" \
+            --argjson size "$SIZE" \
+            '{
+               name: $name,
+               identifier: $identifier,
+               subtitle: $subtitle,
+               description: $description,
+               iconURL: $iconURL,
+               tintColor: $tintColor,
+               apps: [
+                 {
+                   name: $appName,
+                   bundleIdentifier: $bundleId,
+                   developerName: $developer,
+                   subtitle: $subtitle,
+                   localizedDescription: $description,
+                   iconURL: $iconURL,
+                   tintColor: $tintColor,
+                   version: $version,
+                   buildVersion: $buildVersion,
+                   versionDate: $versionDate,
+                   versionDescription: $versionDescription,
+                   size: $size,
+                   downloadURL: $downloadURL,
+                   minOSVersion: $minOSVersion,
+                   versions: [
+                     {
+                       version: $version,
+                       buildVersion: $buildVersion,
+                       date: $versionDate,
+                       size: $size,
+                       downloadURL: $downloadURL,
+                       minOSVersion: $minOSVersion
+                     }
+                   ]
+                 }
+               ]
+             }' > "${SOURCE_JSON}"
+
+          # Refuse to publish a broken source: a client would silently show nothing.
+          jq -e . "${SOURCE_JSON}" > /dev/null
+          cat "${SOURCE_JSON}"
+          echo "Download URL recorded: $DOWNLOAD_URL"
+
+      - name: Publish the .ipa to the rolling pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.ref.outputs.branch }}
+        run: |
+          set -euo pipefail
+          IPA="project/build/${IPA_FILE}"
+          test -f "$IPA"
+          NOTES="$RUNNER_TEMP/release-notes.md"
+
+          {
+            echo "Unsigned iOS build of Pokewilds, produced by GitHub Actions."
+            echo ""
+            echo "- build: #${GITHUB_RUN_NUMBER}"
+            echo "- commit: ${GITHUB_SHA}"
+            echo "- run: https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo ""
+            echo "The .ipa is **unsigned** and no Apple account is used here. Install it"
+            echo "with a sideload tool that re-signs it (Feather, AltStore, Sideloadly,"
+            echo "eSign); the Files app will not install it directly."
+            echo ""
+            echo "This is the rolling pre-release: every build replaces"
+            echo "\`Pokewilds-ios-unsigned.ipa\` on this same tag, so the download URL"
+            echo "never changes and the Releases page keeps a single entry. Only a v* tag"
+            echo "push adds a permanent release."
+            echo ""
+            echo "Sideloader source for Feather/AltStore:"
+            echo "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${BRANCH}/source.json"
+          } > "$NOTES"
+
+          if gh release view "$ROLLING_TAG" > /dev/null 2>&1; then
+            echo "Reusing the existing rolling release: $ROLLING_TAG"
+          else
+            echo "Creating the rolling release: $ROLLING_TAG (pre-release)"
+            gh release create "$ROLLING_TAG" \
+              --target "${GITHUB_SHA}" \
+              --title "Latest unsigned iOS build" \
+              --notes-file "$NOTES" \
+              --prerelease
+          fi
+          gh release edit "$ROLLING_TAG" \
+            --title "Latest unsigned iOS build" \
+            --notes-file "$NOTES" \
+            --prerelease
+
+          # Same file name, replaced in place: the URL does not change.
+          gh release upload "$ROLLING_TAG" "$IPA" --clobber
+          gh release upload "$ROLLING_TAG" "${SOURCE_JSON}" --clobber
+
+          # Prove the URL that source.json now points at actually serves bytes.
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${ROLLING_TAG}/${IPA_FILE}"
+          CODE=""
+          for attempt in 1 2 3 4 5; do
+            CODE="$(curl -s -L -o /dev/null -w '%{http_code}' -r 0-255 "$URL" || true)"
+            case "$CODE" in
+              200|206) break ;;
+            esac
+            echo "attempt ${attempt}: $URL answered ${CODE}, retrying"
+            sleep 5
+          done
+          echo "Download URL: $URL (HTTP ${CODE})"
+          case "$CODE" in
+            200|206) ;;
+            *) echo "::warning::The release URL answered ${CODE}; source.json may point at a missing asset." ;;
+          esac
+
+      - name: Snapshot the .ipa on a version tag
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          case "$TAG" in
+            v*) ;;
+            *)
+              echo "Not a v* tag ($TAG); nothing to snapshot."
+              exit 0
+              ;;
+          esac
+          IPA="project/build/${IPA_FILE}"
+          test -f "$IPA"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Reusing release $TAG"
+          else
+            gh release create "$TAG" \
+              --title "$TAG" \
+              --notes "Unsigned iOS build of ${TAG} from ${GITHUB_SHA}." \
+              --verify-tag
+          fi
+          gh release upload "$TAG" "$IPA" --clobber
+          echo "Snapshotted the .ipa onto release $TAG"
+
+      - name: Commit the regenerated source.json
+        env:
+          BRANCH: ${{ steps.ref.outputs.branch }}
+        run: |
+          set -uo pipefail
+          test -f "${SOURCE_JSON}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "${SOURCE_JSON}"
+          if git diff --cached --quiet; then
+            echo "${SOURCE_JSON} is already up to date."
+            exit 0
+          fi
+          # [skip ci]: harmless with GITHUB_TOKEN (it never starts a run), a
+          # guard against a loop if the workflow is ever switched to a PAT.
+          git commit -m "Update source.json for build ${GITHUB_RUN_NUMBER} [skip ci]"
+          for attempt in 1 2 3; do
+            if git push origin "HEAD:${BRANCH}"; then
+              echo "Pushed ${SOURCE_JSON} to ${BRANCH}."
+              exit 0
+            fi
+            echo "::warning::Push ${attempt} of ${BRANCH} failed; fetching and retrying."
+            git fetch origin "${BRANCH}" || true
+            git rebase "origin/${BRANCH}" || git rebase --abort || true
+            sleep 5
+          done
+          # The release asset carries the same file, so the build is still usable.
+          echo "::warning::Could not push ${SOURCE_JSON} to ${BRANCH}; the copy on the ${ROLLING_TAG} release is current."
