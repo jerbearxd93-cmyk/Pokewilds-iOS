@@ -11843,7 +11843,12 @@ func _open_storage_menu(box_key: String) -> void:
             if not await coop_game.storage.prepare():_show_message("ONLINE STORAGE COULD NOT LOAD.");return
     var shared_chest: bool = not (is_instance_valid(coop_game) and coop_game.active) and \
         String(world.built_structures.get(world._cell_from_key(box_key), {}).get("name", "")) == "PRIVATE CHEST"
+    var cell_key := box_key
     box_key = SHARED_STORAGE_KEY if shared_chest else _world_storage_key(box_key,current_world_grid)
+    # A placed box can be filed under more than one key; take its POKéMON with
+    # it before anything reads the box, so the box and the worldwide list agree.
+    if not shared_chest:
+        _adopt_placed_box_contents(box_key, cell_key)
     storage_pooled = false
     storage_box_key = box_key
     if is_instance_valid(coop_game) and coop_game.active:coop_game.storage.refresh()
@@ -11852,7 +11857,10 @@ func _open_storage_menu(box_key: String) -> void:
     if not shared_chest: preferred_storage_box = box_key
     if not pokemon_storage.has(storage_box_key):
         pokemon_storage[storage_box_key] = []
-    storage_column = 0
+    # Open on the box, not on the party: the player walked to the container to
+    # see what is in it, and the menu's STORAGE view starts on the stored side
+    # as well. Pressing left brings the party up, to deposit.
+    storage_column = 1
     storage_index = 0
     storage_box_window_start = 0
     storage_mode = "LIST"
@@ -11863,6 +11871,36 @@ func _open_storage_menu(box_key: String) -> void:
     world.set_gameplay_enabled(false)
     touch_controls.set_game_active(true)
     _refresh_storage_menu()
+
+
+## One placed box, one key. The same physical box can be filed under two keys:
+## a save from before worlds were numbered kept its POKéMON under the bare cell
+## ("12,34"), while the box now addresses "<grid>|12,34". Opening the box on the
+## numbered key showed an empty container even though the POKéMON were still
+## stored under the old one, and the worldwide list, which lists every key,
+## still showed them. Whatever is filed under the bare cell is moved onto the
+## key the box uses now, so the box and the list show the same POKéMON.
+##
+## Only the bare cell is folded in. Two boxes standing on the same cell in two
+## different world sections are different boxes and stay apart.
+func _adopt_placed_box_contents(key: String, cell_key: String) -> void:
+    var bare_key := String(cell_key)
+    var here: Array = []
+    if pokemon_storage.get(key, []) is Array:
+        here = pokemon_storage[key]
+    var moved := 0
+    if bare_key != key and pokemon_storage.get(bare_key, null) is Array:
+        var legacy: Array = pokemon_storage[bare_key]
+        moved = legacy.size()
+        if moved > 0:
+            here.append_array(legacy)
+        pokemon_storage.erase(bare_key)
+        if preferred_storage_box == bare_key:
+            preferred_storage_box = key
+    pokemon_storage[key] = here
+    if moved > 0:
+        print("[storage] %d POKéMON filed under the old box key %s now belong to %s" % [moved, bare_key, key])
+    print("[storage] opened box %s with %d stored; storage holds %d places" % [key, here.size(), pokemon_storage.size()])
 
 
 func _open_pooled_storage_menu() -> void:

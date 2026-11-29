@@ -131,6 +131,43 @@ Found on a device, not caused by this port: the same bug exists on Android and P
   path of the original bug was reconstructed from the code (it needs a world
   with no STORAGE BOX in it, or a save whose only storage key is `SHARED`).
 
+### PC storage: the placed box showed nothing (`scripts/main.gd`)
+
+Reported after `e15be47`: the menu's STORAGE view listed the POKéMON, but
+walking up to a placed STORAGE BOX showed an empty container.
+
+- **What `e15be47` did and did not do.** It did not touch the placed box's read
+  path: `_open_storage_menu()` still opens on one exact key and
+  `_storage_entries()` still reads `pokemon_storage[storage_box_key]` for it.
+  What it changed is that the menu now lists POKéMON that are filed under keys
+  no placed box addresses (the SHARED chest, and anything left under an old
+  key). Before that, both screens looked equally empty; afterwards the menu
+  showed POKéMON and the box did not, which is the discrepancy that was
+  reported.
+- **Cause 1, two keys for one box.** `_world_storage_key()` builds
+  `"<grid>|12,34"` but keeps reading `"12,34"` (the bare cell) while the key
+  from before worlds were numbered is the only one holding POKéMON. As soon as
+  the numbered key also exists — which `_open_storage_menu()` itself creates as
+  an empty entry, and which `_route_received_pokemon()` writes to — the box
+  opens on the empty numbered key while its contents sit under the bare cell.
+  The box shows nothing; the worldwide list, which lists every key, shows them.
+- **Fix 1.** New `_adopt_placed_box_contents()`, called from
+  `_open_storage_menu()` before anything reads the box: whatever is filed under
+  the bare cell for that box is moved onto the key the box now uses (and
+  `preferred_storage_box` is repointed if it named the old key). Only the bare
+  cell is folded in — two boxes on the same cell in two different world
+  sections stay separate. It also prints one line per open
+  (`[storage] opened box <key> with N stored; storage holds M places`), so the
+  log names the key and the counts if a box is ever reported empty again.
+- **Cause 2, the box side was never on screen.** A placed box opened on
+  **column 0, the party**, and only `move_left/move_right` switched to the
+  container; the menu's STORAGE view opens straight on the stored side. On a
+  phone the right/left press is easy to miss, so the container's POKéMON were
+  simply never shown.
+- **Fix 2.** A placed box now opens on **column 1, the box's own contents**,
+  matching the menu. Pressing left brings the party up, and STORE/TAKE are
+  unchanged.
+
 ### `scripts/game_files.gd`
 
 - All save and world-cache paths now go through
@@ -223,9 +260,15 @@ Then check, in this order:
 - **QUIT GAME (Android/desktop)**: unchanged; the prompt still exits the game.
 - **PC storage**: with **no STORAGE BOX built**, game menu > STORAGE shows
   "Build a STORAGE BOX first." when you try to STORE; nothing leaves the party.
-  Then build a STORAGE BOX, open it, deposit a POKéMON, press right to the
-  stored side: it is listed, survives closing and reopening the menu, and
-  survives save + quit + LOAD. Finally check TAKE.
+  Then build a STORAGE BOX and open it: it now opens on the box's own contents
+  (`Stored POKéMON`), press left for the party, STORE a POKéMON, and it appears
+  in the box immediately. Close and reopen both views — menu STORAGE and the
+  box must list the same POKéMON — then save + quit + LOAD, and TAKE one out.
+  A legacy save's box (POKéMON under the old bare-cell key) is adopted on open
+  and the log says so.
+- **Storage log line**: each placed box prints
+  `[storage] opened box <key> with N stored; storage holds M places`. If a box
+  is ever empty when it should not be, that line names the key it looked in.
 - **Save/load**: new world → play → save → quit → relaunch → LOAD finds it.
   Then a second save and an in-game area transition.
 - **Data paths**: with `user_data/accessible_from_files_app` and
