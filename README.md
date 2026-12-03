@@ -1,6 +1,8 @@
 # Pokewilds-iOS IPA
 A native port of pokewilds for iOS.
 
+This was completely vibe-coded with AI and sourced from TryTheSauceBoss and their Android port
+
 ## Source code
 
 **[Download source code](https://github.com/TryTheSauceBoss/Pokewilds-Android/releases/tag/source-v0.9.3)** (PC/MAC)
